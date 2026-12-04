@@ -91,6 +91,7 @@ flatpak
 synaptic
 # clamtk
 pyqt6-dev-tools
+ripgrep
 ubuntu-drivers-common
 ################################################
 #
