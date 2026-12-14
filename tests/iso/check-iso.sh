@@ -78,7 +78,7 @@ mapfile -t font_names < <(
 for font_name in "${font_names[@]}"; do
   font_file="$(printf '%s' "${font_name}" | tr '[:upper:] ' '[:lower:]_').pf2"
   if [ ! -s "${theme_dir}/${font_file}" ] \
-      || ! grep -Fqx "loadfont /boot/grub/themes/mainuan/${font_file}" "${cfg}"; then
+      || ! grep -Eqx "[[:space:]]*loadfont /boot/grub/themes/mainuan/${font_file//./\\.}" "${cfg}"; then
     echo "  missing or not loaded: ${font_name} (${font_file})"
     theme_ok=0
   fi
