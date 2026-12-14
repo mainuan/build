@@ -253,6 +253,12 @@ grep -q '^    - name: "Mainuan"$' <<< "$(sq etc/calamares/modules/partition.conf
 grep -q 'plasma-discover-notifier' <<< "$(sq etc/calamares/modules/packages.conf)" \
   && pass "Calamares removes plasma-discover-notifier from the target" \
   || fail "Calamares removes plasma-discover-notifier from the target"
+grep -qx 'allowWeakPasswordsDefault: true' <<< "$(sq etc/calamares/modules/users.conf)" \
+  && grep -qx 'allowWeakPasswordsDefault: true' <<< "$(sq etc/calamares/modules/users.conf.oem)" \
+  && sq etc/calamares/oemconfig.tar.gz | tar -xzO kubuntu/oemconfig/etc/calamares/modules/users.conf \
+     | grep -qx 'allowWeakPasswordsDefault: true' \
+  && pass "Calamares refuses passwords that fail the requirements, also in OEM mode" \
+  || fail "Calamares refuses passwords that fail the requirements, also in OEM mode"
 # Removed from the image by remove-base-packages.lst; Discover itself stays.
 settings="$(sq etc/calamares/settings.conf)"
 grep -qx '  - shellprocess@sync' <<< "$settings" \

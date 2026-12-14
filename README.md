@@ -133,6 +133,7 @@ Para trocar a versão de um aplicativo na ISO, publique a release no repositóri
 |---|---|---|
 | Estrutura | `tests/iso/check-iso.sh <iso>` | registros de boot BIOS e UEFI, MBR híbrido, kernel e initrd, `md5sum.txt`, `os-release`, pacotes essenciais e Mainuan, Calamares, ausência de restos de build e de variantes `amd64v3`, `apt-get check` das dependências, órfãos removidos e fwupd mantido |
 | Boot Live | `tests/iso/live-smoke.py <iso> --firmware uefi\|bios [--cpu-model Nehalem]` | inicia pelo GRUB da ISO em QEMU/KVM, entra pela serial como o usuário Live e coleta estado do systemd, unidades com falha, sessão Plasma/Wayland, rede, DNS, erros do journal e uma captura de tela; desliga |
+| Instalação | `tests/iso/live-smoke.py <iso> --firmware uefi --install` | depois do boot Live, instala pelo Calamares num disco vazio como uma pessoa faria (a janela é conduzida por acessibilidade, com `tests/iso/calamares-drive.py`, e o nome é digitado como teclas), confere que senha vazia mantém o Avançar desabilitado e verifica no disco instalado o usuário no grupo `sudo`, a senha, o fstab, o shim e o kernel |
 | VM local | `tests/vm/mainuan-vm.sh create <iso>` | cria a VM `mainuan-test` no libvirt (UEFI, 4 vCPU, 6 GiB, 60 GB) para instalar pelo Calamares no Virt-Manager |
 
 ## Integração contínua
@@ -140,7 +141,7 @@ Para trocar a versão de um aplicativo na ISO, publique a release no repositóri
 O workflow [`ISO`](.github/workflows/build-iso.yml):
 
 - **lint** em todo push e PR: `bash -n`, ShellCheck e a exigência de que cada fonte esteja fixada;
-- **build** completo, executado manualmente, em tags `v*` e em PRs que alteram o construtor: estrutura e boot Live UEFI, UEFI com Secure Boot (shim e GRUB assinados da base Kubuntu) e BIOS, ISO em partes de 1900 MiB e `SHA256SUMS`, com artefato por 14 dias;
+- **build** completo, executado manualmente, em tags `v*` e em PRs que alteram o construtor: estrutura, boot Live UEFI com instalação pelo Calamares, UEFI com Secure Boot (shim e GRUB assinados da base Kubuntu) e BIOS, ISO em partes de 1900 MiB e `SHA256SUMS`, com artefato por 14 dias;
 - **release** só por tag `v*`, sem nunca substituir uma release existente. RCs são publicadas como *pre-release*.
 
 A tag é a aprovação humana: ela só é criada depois dos testes de instalação na VM.

@@ -6,16 +6,24 @@ SeaBIOS) and its own GRUB menu. The menu is mirrored on the serial port; the
 test edits the default entry there to add a serial console, waits for the
 login prompt, logs in as the live user and runs read-only checks.
 
+With --install (UEFI only) an empty disk is attached and, after the live
+checks, Calamares installs to it the way a person does: its window is driven
+over AT-SPI by calamares-drive.py, the name is typed as key presses, an empty
+password must keep Next disabled, and the installed disk is checked.
+
 Only the Python standard library is used. Results are written to --out:
   report.json   machine readable results
   serial.log    complete serial console output
   live.png      screenshot of the graphical session (QMP screendump)
+  installed.png screenshot of Calamares after the installation (--install)
 """
 
 import argparse
+import base64
 import json
 import os
 import re
+import shlex
 import shutil
 import socket
 import subprocess
@@ -72,6 +80,34 @@ CHECKS = {
     "disk": "df -h / /cdrom 2>/dev/null",
 }
 
+DRIVER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "calamares-drive.py")
+INSTALL_NAME, INSTALL_PASSWORD = "Mainuan Teste", "Cafe-Quente-42"
+# Calamares runs as root on the session's Wayland display; as root it would not find the
+# user's accessibility bus, so it gets the bus address. The driver matches English labels.
+LAUNCH_CALAMARES = (
+    "A=$(busctl --user call org.a11y.Bus /org/a11y/bus org.a11y.Bus GetAddress | cut -d'\"' -f2); "
+    "W=$(tr '\\0' '\\n' < /proc/$(pgrep -x plasmashell)/environ | sed -n 's/^WAYLAND_DISPLAY=//p'); "
+    "sudo -n env XDG_RUNTIME_DIR=\"$XDG_RUNTIME_DIR\" WAYLAND_DISPLAY=\"$W\" QT_QPA_PLATFORM=wayland "
+    "AT_SPI_BUS_ADDRESS=\"$A\" QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1 LC_ALL=C.UTF-8 "
+    "setsid calamares -D8 > /tmp/calamares.log 2>&1 < /dev/null & echo \"bus=$A display=$W\"")
+# Mounts the installed disk read-only and prints its facts for the report.
+INSTALLED_CHECK = (
+    "root=$(lsblk -nrpo NAME,PARTLABEL /dev/vda | awk '$2 == \"Mainuan\" {print $1}'); "
+    "efi=$(lsblk -nrpo NAME,FSTYPE /dev/vda | awk '$2 == \"vfat\" {print $1}'); "
+    "sudo -n mkdir -p /tmp/target && sudo -n mount -o ro \"$root\" /tmp/target "
+    "&& sudo -n mount -o ro \"$efi\" /tmp/target/boot/efi; "
+    "echo \"user=$(grep ':1000:1000:' /tmp/target/etc/passwd)\"; "
+    "echo \"sudo=$(grep '^sudo:' /tmp/target/etc/group)\"; "
+    "hash=$(sudo -n awk -F: -v u=\"$(awk -F: '$3 == 1000 {print $1}' /tmp/target/etc/passwd)\" "
+    "'$1 == u {print $2}' /tmp/target/etc/shadow); "
+    "if [ -n \"$hash\" ] && perl -e 'exit(crypt($ARGV[0], $ARGV[1]) eq $ARGV[1] ? 0 : 1)' "
+    + shlex.quote(INSTALL_PASSWORD) + " \"$hash\"; then echo password=match; else echo password=differs; fi; "
+    "echo \"hostname=$(cat /tmp/target/etc/hostname)\"; "
+    "awk '$2 == \"/\" || $2 == \"/boot/efi\" {print \"fstab=\" $2 \" \" $3}' /tmp/target/etc/fstab; "
+    "find /tmp/target/boot/efi -iname shimx64.efi -printf 'shim=%P\\n'; "
+    "ls /tmp/target/boot/vmlinuz-* | sed 's/^/kernel=/'; "
+    "sudo -n umount -R /tmp/target")
+
 
 def find_ovmf(secure_boot=False):
     for code, vars_ in (OVMF_SECUREBOOT if secure_boot else OVMF_CANDIDATES):
@@ -100,6 +136,16 @@ class Qmp:
             reply = json.loads(self.file.readline())
             if "return" in reply or "error" in reply:
                 return reply
+
+    def type(self, text):
+        """Type letters and spaces into the guest's focused widget as key presses: a toolkit
+        tells them apart from text a program sets."""
+        for char in text:
+            keys = (["shift"] if char.isupper() else []) + ["spc" if char == " " else char.lower()]
+            reply = self.command("send-key", keys=[{"type": "qcode", "data": key} for key in keys])
+            if "error" in reply:
+                raise RuntimeError(f"send-key {char!r}: {reply['error']}")
+            time.sleep(0.05)
 
 
 class Serial:
@@ -213,6 +259,69 @@ def run_check(serial, name, command, timeout=360):
     return match.group(1).replace("\r", "").strip()
 
 
+def drive(serial, name, steps, timeout=600):
+    """Run calamares-drive.py steps in the live session; return whether all of them finished,
+    and the driver's output."""
+    command = "python3 /tmp/calamares-drive.py " + " ".join(shlex.quote(step) for step in steps)
+    output = run_check(serial, name, command + "; echo \"exit=$?\"", timeout)
+    return output.endswith("exit=0"), output
+
+
+def install(serial, qmp, args, report):
+    """Install on the empty disk with Calamares and record what the installed disk holds."""
+    steps, result = report["steps"], report.setdefault("install", {})
+    started = time.monotonic()
+    with open(DRIVER, "rb") as handle:
+        driver = base64.b64encode(handle.read()).decode()
+    # Short lines: the serial console is a terminal with a bounded line length.
+    run_check(serial, "install_driver", "rm -f /tmp/calamares-drive.b64")
+    for start in range(0, len(driver), 1000):
+        run_check(serial, "install_driver", f"printf %s {driver[start:start + 1000]} >> /tmp/calamares-drive.b64")
+    run_check(serial, "install_driver", "base64 -d /tmp/calamares-drive.b64 > /tmp/calamares-drive.py")
+    result["launch"] = run_check(serial, "install_launch", LAUNCH_CALAMARES)
+    password = f"fill:password text={INSTALL_PASSWORD}"
+    try:
+        ok, result["to_users"] = drive(serial, "install_to_users", [
+            "next-until:radio button=<strong>Erase disk*", "press:radio button=<strong>Erase disk*",
+            "next-until:label=What is your name?", "focus:text"])
+        steps["install_users_page"] = ok
+        if not ok:
+            return
+        qmp.type(INSTALL_NAME)
+        # Next is enabled with a valid password first, so only the emptied one can disable it.
+        steps["install_refuses_empty_password"], result["empty_password"] = drive(
+            serial, "install_empty_password",
+            [password, "enabled:button=Next", "fill:password text=", "disabled:button=Next"], timeout=700)
+        ok, result["to_install"] = drive(serial, "install_run", [
+            password, "press:button=Next", "press:button=Install", "press:button=Install Now",
+            "wait:label=All done.*|alert=Installation Failed*"], timeout=2400)
+        steps["install_finished"] = ok
+        if ok:
+            result["installed"] = run_check(serial, "installed", INSTALLED_CHECK)
+    finally:
+        steps["install_seconds"] = round(time.monotonic() - started, 1)
+        qmp.command("screendump", filename=os.path.abspath(os.path.join(args.out, "installed.png")),
+                    format="png")
+        result["calamares_log"] = run_check(serial, "install_log", "tail -40 /tmp/calamares.log")
+
+
+def install_verdict(report):
+    steps = report["steps"]
+    lines = report.get("install", {}).get("installed", "").splitlines()
+    user = next((line.removeprefix("user=") for line in lines if line.startswith("user=")), "")
+    sudo = next((line.removeprefix("sudo=") for line in lines if line.startswith("sudo=")), "")
+    return {
+        "install_users_page": steps.get("install_users_page") is True,
+        "install_refuses_empty_password": steps.get("install_refuses_empty_password") is True,
+        "install_finished": steps.get("install_finished") is True,
+        "installed_user": f":1000:1000:{INSTALL_NAME}:" in user
+                          and user.split(":")[0] in sudo.split(":")[-1].split(","),
+        "installed_password": "password=match" in lines,
+        "installed_bootloader": "fstab=/boot/efi vfat" in lines and any(
+            line.startswith("shim=") for line in lines) and any(line.startswith("kernel=") for line in lines),
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -227,7 +336,11 @@ def main():
     parser.add_argument("--no-kvm", action="store_true")
     parser.add_argument("--cpu-model", default="",
                         help="QEMU CPU model, e.g. Nehalem (no AVX) to check the x86-64 baseline")
+    parser.add_argument("--install", action="store_true",
+                        help="also install with Calamares to an empty disk and check it (UEFI only)")
     args = parser.parse_args()
+    if args.install and args.firmware != "uefi":
+        parser.error("--install needs --firmware uefi")
 
     os.makedirs(args.out, exist_ok=True)
     work = tempfile.mkdtemp(prefix="mainuan-smoke-")
@@ -244,6 +357,10 @@ def main():
         "-serial", "chardev:ser0",
         "-qmp", f"unix:{qmp_path},server=on,wait=off",
     ]
+    if args.install:
+        disk = os.path.join(work, "disk.qcow2")
+        subprocess.run(["qemu-img", "create", "-q", "-f", "qcow2", disk, "30G"], check=True)
+        command += ["-drive", f"file={disk},if=virtio,format=qcow2"]
     if not args.no_kvm and os.access("/dev/kvm", os.R_OK | os.W_OK):
         command += ["-enable-kvm", "-cpu", args.cpu_model or "host"]
     else:
@@ -322,6 +439,8 @@ def main():
         reply = qmp.command("screendump", filename=os.path.abspath(os.path.join(args.out, "live.png")),
                             format="png")
         report["steps"]["screendump"] = "ok" if "return" in reply else reply.get("error")
+        if args.install:
+            install(serial, qmp, args, report)
         report["steps"]["total_seconds"] = round(time.monotonic() - started, 1)
 
         # The serial shell is a TTY: systemctl would honour the inhibitors of
@@ -341,7 +460,7 @@ def main():
                     serial.send("\r")
                 except (OSError, EOFError):
                     pass
-    except (TimeoutError, EOFError) as error:
+    except (TimeoutError, EOFError, RuntimeError) as error:
         report["error"] = str(error)
         if qmp is not None and qemu.poll() is None:
             qmp.command("screendump", filename=os.path.abspath(os.path.join(args.out, "failure.png")),
@@ -365,6 +484,8 @@ def main():
     }
     if args.firmware == "uefi-sb":
         verdict["secure_boot_enabled"] = "SecureBoot=1" in checks.get("secure_boot", "")
+    if args.install:
+        verdict.update(install_verdict(report))
     report["verdict"] = verdict
     with open(os.path.join(args.out, "report.json"), "w", encoding="utf-8") as handle:
         json.dump(report, handle, indent=2, ensure_ascii=False)
@@ -373,6 +494,8 @@ def main():
     required = ["booted", "system_running", "graphical", "plasma", "mainuan_os_release"]
     if args.firmware == "uefi-sb":
         required.append("secure_boot_enabled")
+    if args.install:
+        required += [key for key in verdict if key.startswith("install")]
     return 0 if all(verdict[key] for key in required) else 1
 
 
