@@ -657,6 +657,23 @@ CONF
     echo "  - Disable Internet check"
     sed -i 's|^        - internet|#        - internet|' "chroot/etc/calamares/modules/welcome.conf"
 
+    # Ubuntu's Calamares (fix-checkbox-warning-confusion.patch) enforces
+    # passwordRequirements only when allowWeakPasswordsDefault is true;
+    # otherwise an empty password is only a warning, for a sudo user. The
+    # OEM installer and its first-boot wizard (oemconfig.tar.gz) ask for
+    # minLength 1, so there only the empty password is refused.
+    echo "  - Enforce the password requirements"
+    local oem_dir users_conf
+    oem_dir="$(mktemp -d)"
+    tar -xzpf chroot/etc/calamares/oemconfig.tar.gz -C "${oem_dir}"
+    for users_conf in chroot/etc/calamares/modules/users.conf chroot/etc/calamares/modules/users.conf.oem \
+        "${oem_dir}/kubuntu/oemconfig/etc/calamares/modules/users.conf"; do
+      sed -i '/^allowWeakPasswordsDefault:/d' "${users_conf}"
+      echo 'allowWeakPasswordsDefault: true' >> "${users_conf}"
+    done
+    tar -czf chroot/etc/calamares/oemconfig.tar.gz --owner=0 --group=0 -C "${oem_dir}" kubuntu/oemconfig
+    rm -r "${oem_dir}"
+
     echo "  - Donate button only with a donation link"
     sed -i "s|^showDonateUrl: .*|showDonateUrl: ${donate:-false}|" "chroot/etc/calamares/modules/welcome.conf"
 
