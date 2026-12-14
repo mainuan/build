@@ -206,7 +206,8 @@ com esses commits.
 - **O CI não testa a instalação.** Foi assim que a quebra do rsyslog passou. Um teste que
   instala a ISO pelo Calamares numa VM e reinicia pegaria esse tipo de erro.
 - **A loja aberta verificava o tema a cada 3 s, o idioma a cada 5 s e a cor de destaque a cada
-  15 s.** O mainuan-store #3 (0.10.2, em revisão) troca essas consultas por sinais de mudança.
+  15 s.** O mainuan-store #3 (0.10.2, em revisão) passa a seguir o tema e a cor por sinais de
+  mudança e tira a consulta do idioma, que vem do ambiente da sessão e não mudava com ela.
 - **zram e systemd-oomd** não foram ligados: a medição não mostrou pressão de memória em
   4 GB com a sessão ociosa.
 - **Os avisos que restam no journal** são do upstream ou da VM (locale C em helpers do KDE,
