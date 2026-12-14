@@ -44,7 +44,9 @@ CHECKS = {
     "graphical_target": "systemctl is-active graphical.target || true",
     "display_manager": "systemctl is-active display-manager.service || true",
     "sessions": "loginctl list-sessions --no-legend || true",
-    "plasma_processes": "pgrep -a -x 'plasmashell|kwin_wayland|kwin_x11|sddm' || true",
+    # plasmashell starts after the system reports running; give it time.
+    "plasma_processes": "timeout 120 sh -c 'until pgrep -x plasmashell >/dev/null; do sleep 1; done'; "
+                        "pgrep -a -x 'plasmashell|kwin_wayland|kwin_x11|sddm' || true",
     "session_type": "for s in $(loginctl list-sessions --no-legend | awk '{print $1}'); do "
                     "loginctl show-session \"$s\" -p Type -p Name -p Desktop; done || true",
     "mainuan_packages": "dpkg-query -W -f='${Package}\\t${Version}\\t${Status}\\n' "
