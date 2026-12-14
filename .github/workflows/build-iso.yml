@@ -50,7 +50,7 @@ jobs:
           # Errors only: the builder predates ShellCheck and its style
           # warnings are tracked separately (docs/02).
           shellcheck --severity=error build.sh tests/iso/check-iso.sh
-          python3 -m py_compile tests/iso/live-smoke.py
+          python3 -m py_compile tests/iso/live-smoke.py tests/iso/calamares-drive.py
 
       - name: Every external source is pinned
         run: |
@@ -145,10 +145,12 @@ jobs:
 
       - name: Split for GitHub Releases (2 GiB per asset) and checksum
         working-directory: /mnt/mainuan-build
+        env:
+          ISO_NAME: ${{ steps.iso.outputs.name }}
         run: |
           set -euo pipefail
           cd "$VARIANT/iso"
-          name="${{ steps.iso.outputs.name }}"
+          name="$ISO_NAME"
           mkdir -p ../release
           split --bytes=1900M --numeric-suffixes=1 --suffix-length=1 "$name.iso" "../release/$name.iso.part"
           cp "$name.packages" "$name.build-info" components.sha256 ../release/
@@ -169,10 +171,12 @@ jobs:
 
       - name: Structural checks
         working-directory: /mnt/mainuan-build
+        env:
+          ISO_NAME: ${{ steps.iso.outputs.name }}
         run: |
           sudo apt-get install --yes --no-install-recommends xorriso squashfs-tools file > /dev/null
           set -o pipefail
-          bash tests/iso/check-iso.sh "$VARIANT/iso/${{ steps.iso.outputs.name }}.iso" "$RUNNER_TEMP/check-iso" | tee "$VARIANT/iso/check-iso.log"
+          bash tests/iso/check-iso.sh "$VARIANT/iso/$ISO_NAME.iso" "$RUNNER_TEMP/check-iso" | tee "$VARIANT/iso/check-iso.log"
 
       - name: Enable KVM for the boot tests
         run: |
@@ -182,23 +186,32 @@ jobs:
           sudo apt-get install --yes --no-install-recommends qemu-system-x86 ovmf > /dev/null
           ls -l /dev/kvm
 
-      - name: Live boot test (UEFI)
-        working-directory: /mnt/mainuan-build
-        run: |
-          python3 tests/iso/live-smoke.py "$VARIANT/iso/${{ steps.iso.outputs.name }}.iso" \
-            --firmware uefi --memory 6144 --cpus 4 --out "$VARIANT/iso/live-uefi"
-
       - name: Live boot test (UEFI with Secure Boot)
         working-directory: /mnt/mainuan-build
+        env:
+          ISO_NAME: ${{ steps.iso.outputs.name }}
         run: |
-          python3 tests/iso/live-smoke.py "$VARIANT/iso/${{ steps.iso.outputs.name }}.iso" \
+          python3 tests/iso/live-smoke.py "$VARIANT/iso/$ISO_NAME.iso" \
             --firmware uefi-sb --memory 6144 --cpus 4 --out "$VARIANT/iso/live-uefi-sb"
 
       - name: Live boot test (BIOS)
         working-directory: /mnt/mainuan-build
+        env:
+          ISO_NAME: ${{ steps.iso.outputs.name }}
         run: |
-          python3 tests/iso/live-smoke.py "$VARIANT/iso/${{ steps.iso.outputs.name }}.iso" \
+          python3 tests/iso/live-smoke.py "$VARIANT/iso/$ISO_NAME.iso" \
             --firmware bios --memory 6144 --cpus 4 --out "$VARIANT/iso/live-bios"
+
+      # Last of the boot tests, so a failed installation does not hide their results. The
+      # install disk grows to about 8 GB: keep it on the build volume.
+      - name: Live boot and install test (UEFI)
+        working-directory: /mnt/mainuan-build
+        env:
+          ISO_NAME: ${{ steps.iso.outputs.name }}
+        run: |
+          df -h .
+          TMPDIR="$PWD" python3 tests/iso/live-smoke.py "$VARIANT/iso/$ISO_NAME.iso" \
+            --firmware uefi --memory 6144 --cpus 4 --install --out "$VARIANT/iso/live-uefi"
 
       - name: Upload logs (also on failure)
         if: always()
