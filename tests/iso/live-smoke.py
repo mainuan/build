@@ -44,12 +44,14 @@ CHECKS = {
     "graphical_target": "systemctl is-active graphical.target || true",
     "display_manager": "systemctl is-active display-manager.service || true",
     "sessions": "loginctl list-sessions --no-legend || true",
-    "plasma_processes": "pgrep -a -x 'plasmashell|kwin_wayland|kwin_x11|sddm' || true",
+    # plasmashell starts after the system reports running; give it time.
+    "plasma_processes": "timeout 120 sh -c 'until pgrep -x plasmashell >/dev/null; do sleep 1; done'; "
+                        "pgrep -a -x 'plasmashell|kwin_wayland|kwin_x11|sddm' || true",
     "session_type": "for s in $(loginctl list-sessions --no-legend | awk '{print $1}'); do "
                     "loginctl show-session \"$s\" -p Type -p Name -p Desktop; done || true",
     "mainuan_packages": "dpkg-query -W -f='${Package}\\t${Version}\\t${Status}\\n' "
-                        "mainuan-welcome deb-manager-gui instalador-de-fontes system-upgrade "
-                        "mainuan-gestao-drivers painel-de-controle "
+                        "mainuan-welcome deb-manager-gui instalador-de-fontes mainuan-store "
+                        "mainuan-gestao-drivers mainuan-painel-de-controle "
                         "mainuan-flatpak-install-gui mainuan-install-appimage "
                         "mainuan-atualizador-recursos pkg-manager-gui calamares plasma-workspace "
                         "2>&1 || true",

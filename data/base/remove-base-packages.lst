@@ -62,12 +62,39 @@ libreoffice-writer
 ##
 #################################################
 ubuntu-advantage-tools
-ubuntu-drivers-common
 ubuntu-kernel-accessories
-ubuntu-pro-client
-ubuntu-release-upgrader-core
 unattended-upgrades
 snapd
 ufw
 ffmpeg
 plasma-discover-notifier
+## Interface Qt e aviso de upgrade da Kubuntu (sobe em todo login e traz o
+## pyqt6-dev-tools). O ubuntu-release-upgrader-core fica: a cadeia das
+## fontes da Microsoft depende dele.
+ubuntu-release-upgrader-qt
+plasma-distro-release-notifier
+pyqt6-dev-tools
+#################################################
+##
+##     Residentes de servidor e telemetria
+##
+##  networkd-dispatcher só atende o systemd-networkd (o
+##  NetworkManager já roda os scripts do chrony); rsyslog
+##  duplica o journald persistente; sysstat coleta a cada
+##  10 min; whoopsie envia falhas à Canonical.
+##
+#################################################
+networkd-dispatcher
+rsyslog
+sysstat
+whoopsie
+#################################################
+##
+##     Daemons de sessão trazidos por Recommends
+##
+##  kup-backup (de plasma-disks) e xapp-sn-watcher (de
+##  libxapp1, via timeshift) sobem em todo login.
+##
+#################################################
+kup-backup
+xapp-sn-watcher

@@ -221,11 +221,19 @@ function remove-base-packages {
     # filled the journal with errors on every device event.
     rm -f chroot/etc/udev/rules.d/*snap*.rules
 
-    if [ "$(sed 's|#.*||g' "${variant_data_dir}/remove-base-packages.lst" | sed '/^$/d' | xargs)" = "" ]; then
+    local removed
+    removed="$(sed 's|#.*||g' "${variant_data_dir}/remove-base-packages.lst" | xargs)"
+    if [ -z "${removed}" ]; then
       echo "No packages to remove"
       return
     fi
-    chroot "chroot" apt autoremove --purge $(sed "s|#.*||g" "${variant_data_dir}/remove-base-packages.lst" | xargs) -y   
+    chroot "chroot" apt autoremove --purge ${removed} -y
+    # Recommends of later steps (python3-apport -> apport, plasma-disks ->
+    # kup-backup) would bring them back. Build-time only: cleanup-system-image
+    # checks none of them is installed and deletes the pin, so users can still
+    # install them.
+    printf 'Package: %s\nPin: release *\nPin-Priority: -1\n' "${removed}" \
+      > "chroot/etc/apt/preferences.d/99mainuan-build-removed"
 }
 
 function setup-anti-breakage {
@@ -439,7 +447,7 @@ function upgrade-base-packages {
         *) old_kernels+=("${package}") ;;
       esac
     done < <({ chroot chroot dpkg-query -W -f='${Package} ${Status}\n' \
-               'linux-image-[0-9]*' 'linux-modules-[0-9]*' 'linux-modules-extra-[0-9]*' 'linux-headers-[0-9]*' 2>/dev/null || true; } \
+               'linux-image-[0-9]*' 'linux-modules-[0-9]*' 'linux-modules-extra-[0-9]*' 'linux-headers-[0-9]*' 'linux-tools-[0-9]*' 2>/dev/null || true; } \
              | awk '$NF == "installed" {print $1}')
     if [ "${#old_kernels[@]}" -gt 0 ]; then
       echo "  - Removing kernels other than ${current}: ${old_kernels[*]}"
@@ -672,7 +680,7 @@ CONF
 
     # Remove the Discover update notifier from the installed system only: the
     # packages module runs in the target after the bootloader, never in the
-    # live session. Mainuan has its own update alert (system-upgrade).
+    # live session. Mainuan has its own update alert (the Mainuan Store tray).
     # plasma-discover only recommends it, so Discover itself stays.
     echo "  - Remove plasma-discover-notifier from the installed system"
     if ! grep -q 'plasma-discover-notifier' "chroot/etc/calamares/modules/packages.conf"; then
@@ -1238,9 +1246,12 @@ function create-symlinks {
 
 
         origin=$(chroot "chroot" readlink -f "${origin}");
+        # Resolve only the directory: the target itself may already be a link
+        # from an earlier run, and following it would remove what it points to
+        # (/dev/null is the host's, bind-mounted into the chroot).
         # -m: the target directory may not exist yet (created below).
-        target=$(chroot "chroot" readlink -m "${target}");
-        local target_dir=$(chroot "chroot" dirname "${target}");
+        local target_dir=$(chroot "chroot" readlink -m "${target%/*}");
+        target="${target_dir}/${target##*/}";
 
         chroot "chroot" rm -rf "${target}";
         chroot "chroot" mkdir -p "${target_dir}";
@@ -1334,6 +1345,21 @@ function cleanup-system-image {
       return 1
     fi
     rm -f "chroot/etc/apt/apt.conf.d/99mainuan-build-baseline"
+
+    echo "  - Checking that no package of remove-base-packages.lst came back"
+    local removed returned
+    removed="$(sed 's|#.*||g' "${variant_data_dir}/remove-base-packages.lst" | xargs)"
+    returned=""
+    # dpkg-query -W without names lists every package.
+    if [ -n "${removed}" ]; then
+      returned="$({ chroot chroot dpkg-query -W -f='${Package} ${Status}\n' ${removed} 2>/dev/null || true; } \
+                  | awk '$NF == "installed" {print $1}')"
+    fi
+    if [ -n "${returned}" ]; then
+      echo "Installed again by a later step: ${returned//$'\n'/ }"
+      return 1
+    fi
+    rm -f "chroot/etc/apt/preferences.d/99mainuan-build-removed"
 
     echo "  - Cleaning up APT"
     chroot "chroot" apt clean

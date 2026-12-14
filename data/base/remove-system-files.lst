@@ -142,3 +142,11 @@
 # Backup left by add-apt-repository during the build
 /etc/apt/sources.list.bak
 
+# Unit left by the LiveCD build; cloud-init is not installed
+/etc/systemd/system/cloud-init-network.service
+# Idle PipeWire instance with no filter configured
+/etc/systemd/user/default.target.wants/filter-chain.service
+# Timers masked in symlinks.lst: Ubuntu Pro status check (6 h) and motd news
+# fetched from Canonical for a console banner the desktop never shows
+/etc/systemd/system/timers.target.wants/ua-timer.timer
+/etc/systemd/system/timers.target.wants/motd-news.timer
