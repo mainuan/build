@@ -390,6 +390,10 @@ installed mainuan-welcome && at_least mainuan-welcome 1.2.0 \
   || fail "Mainuan Welcome >= 1.2.0 opens by itself on the first login only"
 grep -qx 'only basic indexing=true' <<< "$(sq etc/xdg/baloofilerc)" \
   && pass "Baloo indexes file names only" || fail "Baloo indexes file names only"
+logs_helper="$(sq usr/bin/calamares-logs-helper)"
+[ -n "${logs_helper}" ] && ! grep -q '/var/log/syslog' <<< "${logs_helper}" \
+  && pass "installer logs helper needs no /var/log/syslog (no rsyslog)" \
+  || fail "installer logs helper needs no /var/log/syslog (no rsyslog)"
 grub_theme_cfg="$(sq etc/default/grub.d/60-mainuan-theme.cfg)"
 [ -n "${grub_theme_cfg}" ] && ! grep -q '^[[:space:]]*GRUB_TIMEOUT' <<< "${grub_theme_cfg}" \
   && pass "GRUB keeps Ubuntu's hidden menu (quick boot)" || fail "GRUB keeps Ubuntu's hidden menu (quick boot)"
