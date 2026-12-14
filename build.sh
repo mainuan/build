@@ -680,7 +680,7 @@ CONF
 
     # Remove the Discover update notifier from the installed system only: the
     # packages module runs in the target after the bootloader, never in the
-    # live session. Mainuan has its own update alert (system-upgrade).
+    # live session. Mainuan has its own update alert (the Mainuan Store tray).
     # plasma-discover only recommends it, so Discover itself stays.
     echo "  - Remove plasma-discover-notifier from the installed system"
     if ! grep -q 'plasma-discover-notifier' "chroot/etc/calamares/modules/packages.conf"; then
@@ -1246,9 +1246,12 @@ function create-symlinks {
 
 
         origin=$(chroot "chroot" readlink -f "${origin}");
+        # Resolve only the directory: the target itself may already be a link
+        # from an earlier run, and following it would remove what it points to
+        # (/dev/null is the host's, bind-mounted into the chroot).
         # -m: the target directory may not exist yet (created below).
-        target=$(chroot "chroot" readlink -m "${target}");
-        local target_dir=$(chroot "chroot" dirname "${target}");
+        local target_dir=$(chroot "chroot" readlink -m "${target%/*}");
+        target="${target_dir}/${target##*/}";
 
         chroot "chroot" rm -rf "${target}";
         chroot "chroot" mkdir -p "${target_dir}";
@@ -1344,10 +1347,14 @@ function cleanup-system-image {
     rm -f "chroot/etc/apt/apt.conf.d/99mainuan-build-baseline"
 
     echo "  - Checking that no package of remove-base-packages.lst came back"
-    local returned
-    returned="$({ chroot chroot dpkg-query -W -f='${Package} ${Status}\n' \
-                  $(sed 's|#.*||g' "${variant_data_dir}/remove-base-packages.lst" | xargs) 2>/dev/null || true; } \
-                | awk '$NF == "installed" {print $1}')"
+    local removed returned
+    removed="$(sed 's|#.*||g' "${variant_data_dir}/remove-base-packages.lst" | xargs)"
+    returned=""
+    # dpkg-query -W without names lists every package.
+    if [ -n "${removed}" ]; then
+      returned="$({ chroot chroot dpkg-query -W -f='${Package} ${Status}\n' ${removed} 2>/dev/null || true; } \
+                  | awk '$NF == "installed" {print $1}')"
+    fi
     if [ -n "${returned}" ]; then
       echo "Installed again by a later step: ${returned//$'\n'/ }"
       return 1
