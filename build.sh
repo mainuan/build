@@ -678,6 +678,15 @@ CONF
     grep -q '^    - name: "Mainuan"$' "chroot/etc/calamares/modules/partition.conf" || {
       echo "partition.conf: root partition name not found"; return 1; }
 
+    # The image has no rsyslog, so there is no /var/log/syslog, and the logs
+    # helper runs under "set -e": its cp would fail the last step of every
+    # installation. The journal of the live session holds the same messages.
+    echo "  - Save the live journal as the installer syslog"
+    sed -i 's|^cp /var/log/syslog \$install_dir/syslog$|journalctl --boot --no-pager > $install_dir/syslog|' \
+      "chroot/usr/bin/calamares-logs-helper"
+    grep -q '^journalctl --boot --no-pager > \$install_dir/syslog$' "chroot/usr/bin/calamares-logs-helper" || {
+      echo "calamares-logs-helper: syslog copy not found"; return 1; }
+
     # Remove the Discover update notifier from the installed system only: the
     # packages module runs in the target after the bootloader, never in the
     # live session. Mainuan has its own update alert (the Mainuan Store tray).
