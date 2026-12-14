@@ -379,9 +379,9 @@ for unit in mainuan-store-updates.timer mainuan-recursos-check.timer; do
   grep -qxF "/usr/lib/systemd/user/graphical-session.target.wants/${unit}" <<< "${listing_sq}" \
     && pass "${unit} starts with the graphical session" || fail "${unit} starts with the graphical session"
 done
-installed mainuan-store && at_least mainuan-store 0.10.0 \
-  && pass "Mainuan Store >= 0.10.0 (tray only while updates are pending)" \
-  || fail "Mainuan Store >= 0.10.0 (tray only while updates are pending)"
+installed mainuan-store && at_least mainuan-store 0.10.1 \
+  && pass "Mainuan Store >= 0.10.1 (tray only while updates are pending, notification click opens it)" \
+  || fail "Mainuan Store >= 0.10.1 (tray only while updates are pending, notification click opens it)"
 installed mainuan-atualizador-recursos && at_least mainuan-atualizador-recursos 0.5.0 \
   && pass "Feature updater >= 0.5.0 (delayed check timer)" || fail "Feature updater >= 0.5.0 (delayed check timer)"
 installed mainuan-welcome && at_least mainuan-welcome 1.2.0 \
