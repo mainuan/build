@@ -63,12 +63,9 @@ clamtk.desktop[de]: System; | Antivirenprogramm
 
 #--------------------------------------------------------------------------------------------------------------
 
-org.kde.calindori.desktop: Utility; | %GenericName
 org.kde.haruna.desktop: AudioVideo; | %GenericName
-org.kde.kamoso.desktop: Utility; | %GenericName
 org.kde.kcalc.desktop: Utility; | %GenericName
 io.github.thetumultuousunicornofdarkness.cpu-x.desktop: System; | CPU-X
-org.kde.kclock.desktop: Utility; | %Name
 org.kde.kfind.desktop: Utility; | %GenericName
 org.kde.kwrite.desktop: Utility; | %GenericName
 org.kde.okular.desktop: Utility; | %GenericName

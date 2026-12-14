@@ -48,7 +48,7 @@ CHECKS = {
     "session_type": "for s in $(loginctl list-sessions --no-legend | awk '{print $1}'); do "
                     "loginctl show-session \"$s\" -p Type -p Name -p Desktop; done || true",
     "mainuan_packages": "dpkg-query -W -f='${Package}\\t${Version}\\t${Status}\\n' "
-                        "mainuan-welcome deb-manager-gui instalador-de-fontes system-upgrade "
+                        "mainuan-welcome deb-manager-gui instalador-de-fontes mainuan-store "
                         "mainuan-gestao-drivers painel-de-controle "
                         "mainuan-flatpak-install-gui mainuan-install-appimage "
                         "mainuan-atualizador-recursos pkg-manager-gui calamares plasma-workspace "

@@ -123,7 +123,7 @@ breeze_pin="$(sq etc/apt/preferences.d/breeze-wallpaper)"
 status="$(sq var/lib/dpkg/status)"
 installed() { awk -v p="$1" '$0=="Package: "p{f=1;next} /^Package: /{f=0} f&&/^Status: install ok installed/{ok=1} END{exit !ok}' <<< "${status}"; }
 for package in casper calamares sddm plasma-workspace kwin-wayland plasma-desktop grub-efi-amd64-signed shim-signed \
-               mainuan-welcome deb-manager-gui instalador-de-fontes system-upgrade mainuan-gestao-drivers \
+               mainuan-welcome deb-manager-gui instalador-de-fontes mainuan-store mainuan-gestao-drivers \
                painel-de-controle mainuan-flatpak-install-gui mainuan-install-appimage \
                mainuan-atualizador-recursos pkg-manager-gui onlyoffice-desktopeditors firefox \
                mainuan-wallpapers mainuan-icon-themes mainuan-plasma-themes mainuan-desktop-defaults mainuan-grub-theme mainuan-plasma-splash \
@@ -240,7 +240,7 @@ grep -qx 'plugin=local.laetum.controlcenter' <<< "${applets}" && ! grep -q 'KdeC
 
 # --- Translations of the Mainuan applications -------------------------------------
 missing_mo=""
-for domain in mainuan-welcome mainuan-atualizador-recursos mainuan-gestao-drivers system-upgrade painel-controle \
+for domain in mainuan-welcome mainuan-atualizador-recursos mainuan-gestao-drivers painel-controle \
               mainuan-flatpak-install-gui mainuan-install-appimage pkg-manager-gui deb-manager-gui instalador-de-fontes; do
   grep -q "/usr/share/locale/pt_BR/LC_MESSAGES/${domain}.mo$\|/LC_MESSAGES/${domain}.mo$" <<< "${listing_sq}" || missing_mo+=" ${domain}"
 done
@@ -345,10 +345,46 @@ skel_face="$(unsquashfs -lls "${squash}" etc/skel/.face 2>/dev/null | grep 'etc/
   && pass "/etc/skel/.face is a regular root file (Welcome accepts it)" \
   || fail "/etc/skel/.face is a regular root file: ${skel_face:-missing}"
 # Welcome: the Mainuan logo on every layout launcher and official links (1.1.1+).
-installed mainuan-welcome && at_least mainuan-welcome 1.1.2 \
-  && pass "Mainuan Welcome >= 1.1.2" || fail "Mainuan Welcome >= 1.1.2"
 grep -qx '/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mainuan-launcher-icon-2.js' <<< "${listing_sq}" \
   && pass "launcher logo update script for existing accounts" || fail "launcher logo update script for existing accounts"
+
+# --- Idle cost: what runs in the background after login ----------------------------
+removed_list="${BASH_SOURCE[0]%/*}/../../data/base/remove-base-packages.lst"
+came_back=""
+for package in $(sed 's|#.*||' "${removed_list}"); do
+  installed "${package}" && came_back+=" ${package}"
+done
+[ -z "${came_back}" ] && pass "no package of remove-base-packages.lst installed" || fail "installed again:${came_back}"
+for package in kamoso kclock calindori pyqt6-dev-tools; do
+  installed "${package}" && fail "${package} left the image but is installed" || pass "${package} not installed"
+done
+grep -qx '/etc/apt/preferences.d/99mainuan-build-removed' <<< "${listing_sq}" \
+  && fail "build-time pin left in the image" || pass "build-time pin removed (users can install those packages)"
+for timer in ua-timer motd-news; do
+  [[ "$(unsquashfs -lls "${squash}" "etc/systemd/system/${timer}.timer" 2>/dev/null)" == *"-> /dev/null" ]] \
+    && pass "${timer}.timer masked" || fail "${timer}.timer masked"
+done
+for path in /etc/systemd/user/default.target.wants/filter-chain.service /etc/systemd/system/cloud-init-network.service \
+            /etc/xdg/autostart/mainuan-store-updates.desktop /etc/xdg/autostart/mainuan-recursos.desktop; do
+  grep -qxF "${path}" <<< "${listing_sq}" && fail "still shipped: ${path}" || pass "not shipped: ${path}"
+done
+for unit in mainuan-store-updates.timer mainuan-recursos-check.timer; do
+  grep -qxF "/usr/lib/systemd/user/graphical-session.target.wants/${unit}" <<< "${listing_sq}" \
+    && pass "${unit} starts with the graphical session" || fail "${unit} starts with the graphical session"
+done
+installed mainuan-store && at_least mainuan-store 0.10.0 \
+  && pass "Mainuan Store >= 0.10.0 (tray only while updates are pending)" \
+  || fail "Mainuan Store >= 0.10.0 (tray only while updates are pending)"
+installed mainuan-atualizador-recursos && at_least mainuan-atualizador-recursos 0.5.0 \
+  && pass "Feature updater >= 0.5.0 (delayed check timer)" || fail "Feature updater >= 0.5.0 (delayed check timer)"
+installed mainuan-welcome && at_least mainuan-welcome 1.2.0 \
+  && grep -qx 'Exec=mainuan-welcome --autostart' <<< "$(sq etc/xdg/autostart/org.mainuan.Welcome.desktop)" \
+  && pass "Mainuan Welcome >= 1.2.0 opens by itself on the first login only" \
+  || fail "Mainuan Welcome >= 1.2.0 opens by itself on the first login only"
+grep -qx 'only basic indexing=true' <<< "$(sq etc/xdg/baloofilerc)" \
+  && pass "Baloo indexes file names only" || fail "Baloo indexes file names only"
+! grep -q '^GRUB_TIMEOUT' <<< "$(sq etc/default/grub.d/60-mainuan-theme.cfg)" \
+  && pass "GRUB keeps Ubuntu's hidden menu (quick boot)" || fail "GRUB keeps Ubuntu's hidden menu (quick boot)"
 
 echo
 if [ "${failures}" -eq 0 ]; then

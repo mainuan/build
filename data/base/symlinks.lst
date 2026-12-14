@@ -8,3 +8,5 @@
 /usr/share/wallpapers/01ciano.png > /usr/share/wallpapers/Next/contents/images_dark/7680x2160.png
 /usr/share/wallpapers/01ciano.png > /usr/share/wallpapers/Next/contents/images_dark/2545x7861.svg
 /usr/share/wallpapers/01ciano.png > /usr/share/wallpapers/Next/contents/images_dark/7861x2545.svg
+/dev/null > /etc/systemd/system/ua-timer.timer
+/dev/null > /etc/systemd/system/motd-news.timer

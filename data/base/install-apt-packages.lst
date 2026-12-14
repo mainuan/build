@@ -57,7 +57,6 @@ guvcview
 #
 ################################################
 language-pack-pt
-language-pack-pt
 language-pack-gnome-pt
 language-pack-kde-pt
 hunspell-pt-br
@@ -76,9 +75,6 @@ kolourpaint
 kate
 kfind
 partitionmanager
-kamoso
-kclock
-calindori
 marknote
 plasma-session-x11
 kwin-x11
@@ -90,7 +86,6 @@ timeshift
 flatpak
 synaptic
 # clamtk
-pyqt6-dev-tools
 ripgrep
 ubuntu-drivers-common
 ################################################
