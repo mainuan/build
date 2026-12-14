@@ -146,6 +146,13 @@ com esses commits.
   fim. O CI não testa instalação, então o problema só apareceu na VM. Agora o build troca a
   cópia por `journalctl --boot`, e um teste da ISO confere a troca (build #17). A reinstalação
   chegou ao "Tudo pronto", com o syslog em `/var/log/installer`.
+- **O instalador aceitava senha vazia** (presente desde antes deste trabalho). Deixar a senha
+  em branco mostrava só um aviso, e o sistema instalado ficava com um usuário do grupo `sudo`
+  sem senha; o hash gravado foi conferido numa VM. Um patch do Ubuntu no Calamares só aplica
+  as regras do `users.conf` quando `allowWeakPasswordsDefault` é `true`, e o Kubuntu traz
+  `false`; o modo OEM e o assistente do primeiro boot nem definem a chave. O build #21 (em
+  revisão) liga a chave nos três e faz o CI instalar a ISO pelo Calamares, conferindo que senha
+  vazia desabilita o Avançar.
 - **Clique na notificação de atualizações não abria a loja** (presente desde antes deste
   trabalho). O Plasma só entrega o clique à conexão D-Bus que criou a notificação, e quem a
   criava era um `gdbus` que já tinha saído. O QtDBus não serve para isso: não envia `uint32`, e
@@ -203,8 +210,13 @@ com esses commits.
   sem apport. O usuário só recebe atualizações quando a bandeja da loja avisa e ele aceita.
   Para quem vem do Windows, que instala atualizações sozinho, isso é uma diferença que vale
   explicar ou mudar.
-- **O CI não testa a instalação.** Foi assim que a quebra do rsyslog passou. Um teste que
-  instala a ISO pelo Calamares numa VM e reinicia pegaria esse tipo de erro.
+- **O CI não testava a instalação.** Foi assim que a quebra do rsyslog passou. O build #21 (em
+  revisão) instala a ISO pelo Calamares numa VM e confere o disco instalado; o boot do sistema
+  instalado ainda não é testado.
+- **Senhas fracas passam a ser recusadas** com o build #21, como o `users.conf` do Kubuntu já
+  declarava (por exemplo `12345678` e `maria1234`). Para quem vem do Windows é uma mudança
+  visível. O Calamares só oferece liberar senhas fracas por uma caixa de escolha, e ela libera
+  também a senha vazia.
 - **A loja aberta verificava o tema a cada 3 s, o idioma a cada 5 s e a cor de destaque a cada
   15 s.** O mainuan-store #3 (0.10.2, em revisão) passa a seguir o tema e a cor por sinais de
   mudança e tira a consulta do idioma, que vem do ambiente da sessão e não mudava com ela.
