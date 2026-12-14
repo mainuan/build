@@ -124,7 +124,7 @@ status="$(sq var/lib/dpkg/status)"
 installed() { awk -v p="$1" '$0=="Package: "p{f=1;next} /^Package: /{f=0} f&&/^Status: install ok installed/{ok=1} END{exit !ok}' <<< "${status}"; }
 for package in casper calamares sddm plasma-workspace kwin-wayland plasma-desktop grub-efi-amd64-signed shim-signed \
                mainuan-welcome deb-manager-gui instalador-de-fontes mainuan-store mainuan-gestao-drivers \
-               painel-de-controle mainuan-flatpak-install-gui mainuan-install-appimage \
+               mainuan-painel-de-controle mainuan-flatpak-install-gui mainuan-install-appimage \
                mainuan-atualizador-recursos pkg-manager-gui onlyoffice-desktopeditors firefox \
                mainuan-wallpapers mainuan-icon-themes mainuan-plasma-themes mainuan-desktop-defaults mainuan-grub-theme mainuan-plasma-splash \
                mainuan-user-avatar \
@@ -349,12 +349,19 @@ grep -qx '/usr/share/plasma/shells/org.kde.plasma.desktop/contents/updates/mainu
   && pass "launcher logo update script for existing accounts" || fail "launcher logo update script for existing accounts"
 
 # --- Idle cost: what runs in the background after login ----------------------------
-removed_list="${BASH_SOURCE[0]%/*}/../../data/base/remove-base-packages.lst"
+removed_list="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../data/base/remove-base-packages.lst"
+removed_packages="$(sed 's|#.*||' "${removed_list}")"
 came_back=""
-for package in $(sed 's|#.*||' "${removed_list}"); do
+for package in ${removed_packages}; do
   installed "${package}" && came_back+=" ${package}"
 done
-[ -z "${came_back}" ] && pass "no package of remove-base-packages.lst installed" || fail "installed again:${came_back}"
+if [ -z "${removed_packages//[[:space:]]/}" ]; then
+  fail "remove-base-packages.lst unreadable or empty: ${removed_list}"
+elif [ -n "${came_back}" ]; then
+  fail "installed again:${came_back}"
+else
+  pass "no package of remove-base-packages.lst installed"
+fi
 for package in kamoso kclock calindori pyqt6-dev-tools; do
   installed "${package}" && fail "${package} left the image but is installed" || pass "${package} not installed"
 done
@@ -383,7 +390,8 @@ installed mainuan-welcome && at_least mainuan-welcome 1.2.0 \
   || fail "Mainuan Welcome >= 1.2.0 opens by itself on the first login only"
 grep -qx 'only basic indexing=true' <<< "$(sq etc/xdg/baloofilerc)" \
   && pass "Baloo indexes file names only" || fail "Baloo indexes file names only"
-! grep -q '^GRUB_TIMEOUT' <<< "$(sq etc/default/grub.d/60-mainuan-theme.cfg)" \
+grub_theme_cfg="$(sq etc/default/grub.d/60-mainuan-theme.cfg)"
+[ -n "${grub_theme_cfg}" ] && ! grep -q '^[[:space:]]*GRUB_TIMEOUT' <<< "${grub_theme_cfg}" \
   && pass "GRUB keeps Ubuntu's hidden menu (quick boot)" || fail "GRUB keeps Ubuntu's hidden menu (quick boot)"
 
 echo

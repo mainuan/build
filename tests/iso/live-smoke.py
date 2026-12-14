@@ -49,7 +49,7 @@ CHECKS = {
                     "loginctl show-session \"$s\" -p Type -p Name -p Desktop; done || true",
     "mainuan_packages": "dpkg-query -W -f='${Package}\\t${Version}\\t${Status}\\n' "
                         "mainuan-welcome deb-manager-gui instalador-de-fontes mainuan-store "
-                        "mainuan-gestao-drivers painel-de-controle "
+                        "mainuan-gestao-drivers mainuan-painel-de-controle "
                         "mainuan-flatpak-install-gui mainuan-install-appimage "
                         "mainuan-atualizador-recursos pkg-manager-gui calamares plasma-workspace "
                         "2>&1 || true",
