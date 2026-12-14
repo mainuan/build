@@ -205,14 +205,11 @@ com esses commits.
   explicar ou mudar.
 - **O CI não testa a instalação.** Foi assim que a quebra do rsyslog passou. Um teste que
   instala a ISO pelo Calamares numa VM e reinicia pegaria esse tipo de erro.
-- **A loja aberta verifica o tema a cada 3 s, o idioma a cada 5 s e a cor de destaque a cada
-  15 s.** O custo só existe com a janela aberta, mas dá para trocar por sinais de mudança.
+- **A loja aberta verificava o tema a cada 3 s, o idioma a cada 5 s e a cor de destaque a cada
+  15 s.** O mainuan-store #3 (0.10.2, em revisão) troca essas consultas por sinais de mudança.
 - **zram e systemd-oomd** não foram ligados: a medição não mostrou pressão de memória em
   4 GB com a sessão ociosa.
 - **Os avisos que restam no journal** são do upstream ou da VM (locale C em helpers do KDE,
   spice, mesa, amd_pstate e wireplumber).
-- **Se a bandeja da loja travar e for reiniciada na mesma sessão,** a notificação antiga fica na
-  tela e o clique nela não faz nada, até a próxima atualização nova ou o próximo login. É um caso
-  raro, que só se resolveria fazendo a bandeja assumir a notificação ao iniciar.
-- **O QML da loja registra um aviso** para cada app sem ícone no tema (por exemplo o 0 A.D.).
-  A tela mostra a letra inicial como deveria; é só ruído no log.
+- **O QML da loja registrava um aviso** para cada app sem ícone no tema (por exemplo o 0 A.D.).
+  O mainuan-store #3 deixa de pedir esses ícones.
